@@ -2,6 +2,9 @@ import {validateTrip, escapeHTML as esc, mapsSearch, mapsDirections, safeExterna
 import {WEATHER_URL,normalizeForecast,makeDailyBrief} from './brief.js';
 
 const $ = selector => document.querySelector(selector);
+// ?demo=1 opens a public example itinerary. It never reads or writes the device store.
+const demoMode = new URLSearchParams(location.search).get('demo') === '1';
+const say = (personal, neutral) => demoMode ? neutral : personal;
 const state = {payload:null,day:null,pane:'route',point:0,scope:'whole',timing:false,weather:null,candidateFilter:'all',candidateSearch:'',prefs:{selectedDay:null,visited:{},notes:{},packed:{}}};
 const emojis = {'plane':'✈️','bus':'🚌','tram':'🚋','train':'🚇','train-front':'🚇','car':'🚕','walk':'🚶','ship':'⛴️','camera':'📷','utensils':'🍜','coffee':'☕','shopping-bag':'🛍️','ice-cream-bowl':'🍨','cookie':'🥭','bed-double':'🛏️','trees':'🌿','church':'⛪','book-open':'📚','graduation-cap':'🎟️','wine':'🍸'};
 let database, toastTimer, notesTimer, metaWrites=Promise.resolve(), drawPending=false, offlineReady=false;
@@ -10,6 +13,7 @@ function dbOpen(){return new Promise((resolve,reject)=>{const request=indexedDB.
 function dbGet(key){return new Promise((resolve,reject)=>{const tx=database.transaction('state','readonly'),request=tx.objectStore('state').get(key);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
 function dbPut(key,value){return new Promise((resolve,reject)=>{const tx=database.transaction('state','readwrite');tx.objectStore('state').put(value,key);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}
 function persistPrefs(){
+  if(demoMode){$('#save-state').textContent='데모 · 저장 안 함';return Promise.resolve();}
   const snapshot=structuredClone(state.prefs);$('#save-state').textContent='저장 중';
   metaWrites=metaWrites.catch(()=>{}).then(()=>dbPut('prefs',snapshot)).then(()=>{$('#save-state').textContent='이 기기에 저장됨';}).catch(()=>{$('#save-state').textContent='저장 확인 필요';notify('기기 저장 공간을 확인해 줘. 일정 파일은 따로 보관해 줘.');});
   return metaWrites;
@@ -30,18 +34,18 @@ async function checkOffline(){
   try{
     await navigator.serviceWorker.register('./service-worker.js',{scope:'./'});
     const result=await swMessage('OFFLINE_STATUS');offlineReady=!!result.ok;
-    $('#offline-description').textContent=result.ok?'앱 파일 저장 완료. 일정까지 불러오면 통신 없이 다시 열 수 있어.':'인터넷이 될 때 오프라인 준비를 눌러 줘.';
+    $('#offline-description').textContent=result.ok?say('앱 파일 저장 완료. 일정까지 불러오면 통신 없이 다시 열 수 있어.','앱 파일 저장 완료. 인터넷이 없어도 예시 일정을 열 수 있습니다.'):say('인터넷이 될 때 오프라인 준비를 눌러 줘.','인터넷이 연결된 상태에서 오프라인 준비를 눌러 주세요.');
     $('#offline-button').textContent=result.ok?'오프라인 준비 다시 확인':'오프라인 준비';updateNetwork();
-  }catch{$('#offline-description').textContent='오프라인 준비를 아직 확인하지 못했어. 인터넷 연결 후 다시 눌러 줘.';}
+  }catch{$('#offline-description').textContent=say('오프라인 준비를 아직 확인하지 못했어. 인터넷 연결 후 다시 눌러 줘.','오프라인 준비를 아직 확인하지 못했습니다. 인터넷 연결 후 다시 시도해 주세요.');}
 }
 async function prepareOffline(){
   const button=$('#offline-button');button.disabled=true;
   try{
     const result=await swMessage(navigator.onLine?'PREPARE_OFFLINE':'OFFLINE_STATUS');
     if(!result.ok)throw new Error('앱 파일을 모두 저장하지 못했어. 인터넷 연결 후 다시 눌러 줘.');
-    offlineReady=true;$('#offline-description').textContent=`오프라인 준비 완료 · 앱 파일 ${result.count}개 저장됨. ${state.payload?'내 일정도 이 기기에 저장돼 있어.':'이제 내 일정 파일을 불러와 줘.'}`;
-    $('#offline-button').textContent='오프라인 준비 다시 확인';updateNetwork();notify('오프라인 준비가 끝났어. 일정 원본 파일도 보관해 줘.');
-  }catch(error){notify(error.message||'인터넷 연결 후 다시 시도해 줘.');}finally{button.disabled=false;}
+    offlineReady=true;$('#offline-description').textContent=`오프라인 준비 완료 · 앱 파일 ${result.count}개 저장됨. ${say(state.payload?'내 일정도 이 기기에 저장돼 있어.':'이제 내 일정 파일을 불러와 줘.','예시 일정은 인터넷 없이도 열 수 있습니다.')}`;
+    $('#offline-button').textContent='오프라인 준비 다시 확인';updateNetwork();notify(say('오프라인 준비가 끝났어. 일정 원본 파일도 보관해 줘.','오프라인 준비가 끝났습니다. 이제 인터넷 없이도 예시 일정을 열 수 있습니다.'));
+  }catch(error){notify(error.message||say('인터넷 연결 후 다시 시도해 줘.','인터넷 연결 후 다시 시도해 주세요.'));}finally{button.disabled=false;}
 }
 function showShell(){
   $('#welcome').hidden=!!state.payload;$('#trip-shell').hidden=!state.payload;document.body.classList.toggle('welcome-only',!state.payload);
@@ -49,7 +53,7 @@ function showShell(){
   if(!state.payload)return;
   $('#trip-title').textContent=state.payload.title||'내 여행';const days=state.payload.data.days;
   $('#trip-dates').textContent=`${days[0].date.split(' ')[0]} — ${days.at(-1).date.split(' ')[0]} · ${days.length} DAYS`;
-  $('#save-state').textContent='이 기기에 저장됨';renderDates();renderDay();
+  $('#save-state').textContent=say('이 기기에 저장됨','예시 화면');renderDates();renderDay();
 }
 function renderDates(){
   $('#date-nav').innerHTML=state.payload.data.days.map(d=>`<button class="date-button" data-day="${esc(d.id)}" aria-label="${esc(d.date)}" aria-pressed="${d.id===state.day}"><span>12월</span><strong>${esc(d.id)}</strong><span>${esc(d.date.split(' ').at(-1))}</span></button>`).join('');
@@ -59,32 +63,32 @@ function renderDay(){
   const day=currentDay();if(!day)return;
   $('#day-kicker').textContent=day.date+' · '+day.mapPoints.length+'번의 방문';$('#day-title').textContent=day.title;
   const dep=day.departureFrom;
-  $('#departure').textContent=dep?(day.mapPoints[0].id==='airport'?'15:30 홍콩공항 도착 · A21 버스로 몽콕 이동':`${dep.previousNight} ${dep.label}에서 출발. ${dep.baggage}`):(day.hotel||'');
-  const warns=Array.isArray(day.timeAudit?.warnings)?day.timeAudit.warnings:[];$('#review-badge').textContent=warns.length?'시간·순서 조정 필요':'시간표는 검토 중';$('#review-badge').className='badge';
+  $('#departure').textContent=dep?(day.mapPoints[0].id==='airport'?(demoMode?`${dep.label} · ${dep.departure}`:'15:30 홍콩공항 도착 · A21 버스로 몽콕 이동'):`${dep.previousNight} ${dep.label}에서 출발. ${dep.baggage}`):(day.hotel||'');
+  const warns=Array.isArray(day.timeAudit?.warnings)?day.timeAudit.warnings:[];$('#review-badge').textContent=warns.length?'시간·순서 조정 필요':say('시간표는 검토 중','예시 시간표');$('#review-badge').className='badge';
   $('#day-cautions').hidden=!warns.length;
   $('#day-cautions').innerHTML=warns.length?`<summary>이날 확인·조정할 내용 ${warns.length}개</summary><ul>${warns.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:'';
   $('#timing-toggle').setAttribute('aria-pressed',String(state.timing));$('#timing-toggle').textContent=state.timing?'기존 목표 시간 보기':'시간 점검 보기';
   $('#time-review').hidden=!state.timing;
-  $('#time-review').innerHTML=state.timing?`<p><strong>전부 유지하면 어떻게 되는지 계산한 검토본이야.</strong></p><p>${esc(day.timeAudit?.summary||'체류 시간 확인 중')}</p>${warns.length?'<ul>'+warns.map(w=>`<li>${esc(w)}</li>`).join('')+'</ul>':''}<p>줄·음식 대기 시간은 계획용 가정이야. 확정 시간표로 쓰지 말고, 과밀한 곳을 조정할 때 참고해 줘.</p>`:'';
+  $('#time-review').innerHTML=state.timing?`<p><strong>${say('전부 유지하면 어떻게 되는지 계산한 검토본이야.','일정을 모두 유지할 때의 시간을 계산한 검토본입니다.')}</strong></p><p>${esc(day.timeAudit?.summary||'체류 시간 확인 중')}</p>${warns.length?'<ul>'+warns.map(w=>`<li>${esc(w)}</li>`).join('')+'</ul>':''}<p>${say('줄·음식 대기 시간은 계획용 가정이야. 확정 시간표로 쓰지 말고, 과밀한 곳을 조정할 때 참고해 줘.','줄과 음식 대기 시간은 계획용 가정입니다. 확정 시간표로 쓰지 않고, 과밀한 곳을 조정할 때 참고합니다.')}</p>`:'';
   renderBrief();renderRoute();renderSaved();renderCandidates();setPane(state.pane,false);updateNetwork();
 }
 function weatherTime(iso){try{return new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Hong_Kong',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(iso));}catch{return '확인 시각 없음';}}
 function renderBrief(){
-  if(!state.payload)return;const day=currentDay(),brief=makeDailyBrief(state.payload,day,state.weather),cash=brief.cashPlan;
+  if(!state.payload)return;const day=currentDay(),brief=makeDailyBrief(state.payload,day,state.weather,demoMode?'neutral':'personal'),cash=brief.cashPlan;
   const packHTML=items=>items.map(item=>{const key=day.id+':'+item.id;return `<label class="pack-item"><input type="checkbox" data-pack="${esc(key)}" ${state.prefs.packed?.[key]?'checked':''}><span><strong>${esc(item.label)}</strong><small>${esc(item.reason)}</small></span></label>`;}).join('');
   const stale=state.weather&&Date.now()-new Date(state.weather.fetchedAt).getTime()>24*3600000;
-  $('#daily-brief').innerHTML=`<div class="brief-heading"><div><span class="eyebrow">BEFORE YOU GO</span><h2>오늘하루 준비물 ! &gt;,&lt;</h2></div><button id="weather-refresh" class="text-button">날씨 갱신</button></div>${brief.luggage?'<p class="luggage-banner">🧳 오늘은 캐리어를 들고 이동하는 날이야.</p>':''}<div class="weather-line"><span aria-hidden="true">${brief.weather.rain?'☔':brief.forecast?'🌤️':'☁️'}</span><span>${brief.forecast?esc(brief.weather.range+' · '+brief.weather.label):'이 날짜의 날씨 예보가 아직 없어.'}<small>${brief.weatherUpdatedAt?`${stale?'지난 예보 · ':''}${esc(weatherTime(brief.weatherUpdatedAt))} 확인`:'인터넷이 될 때 갱신해 줘.'}${brief.macauDay?' · 홍콩 예보 참고, 마카오 현지 날씨는 따로 확인':''}</small></span></div><div class="cash-brief"><strong>💵 ${cash.currency} ${cash.min}–${cash.max} 여유 현금</strong><details><summary>준비 금액 기준</summary><p>${esc(cash.note)}</p>${cash.cashStops.length?'<p>현금 메모 장소: '+esc(cash.cashStops.join(' · '))+'</p>':''}</details></div>${brief.outfits.length?'<div class="outfit-tips">'+brief.outfits.map(x=>`<div><strong>${esc(x.text)}</strong><small>${esc(x.reason)}</small></div>`).join('')+'</div>':''}<div class="pack-grid">${packHTML(brief.items.slice(0,6))}</div>${brief.items.length>6?`<details class="more-packing"><summary>준비물 ${brief.items.length-6}개 더 보기</summary><div class="pack-grid">${packHTML(brief.items.slice(6))}</div></details>`:''}${brief.tips.length?`<details class="shopping-brief"><summary>오늘 쇼핑 팁 ${brief.tips.length}개</summary>${brief.tips.map(t=>`<div><small>${esc(t.kind)}</small><h3>${esc(t.title)}</h3><p>${esc(t.text)}</p></div>`).join('')}</details>`:''}<p class="brief-source">날씨: <a href="https://www.hko.gov.hk/en/wxinfo/currwx/fnd.htm" target="_blank" rel="noopener noreferrer">홍콩 기상청 9일 예보</a> · 현금은 준비용 추정액 · 실제 할인·재고는 방문일 확인</p>`;
+  $('#daily-brief').innerHTML=`<div class="brief-heading"><div><span class="eyebrow">BEFORE YOU GO</span><h2>${say('오늘하루 준비물 ! &gt;,&lt;','오늘의 준비물')}</h2></div><button id="weather-refresh" class="text-button">날씨 갱신</button></div>${brief.luggage?`<p class="luggage-banner">🧳 ${say('오늘은 캐리어를 들고 이동하는 날이야.','오늘은 캐리어를 들고 이동하는 날입니다.')}</p>`:''}<div class="weather-line"><span aria-hidden="true">${brief.weather.rain?'☔':brief.forecast?'🌤️':'☁️'}</span><span>${brief.forecast?esc(brief.weather.range+' · '+brief.weather.label):say('이 날짜의 날씨 예보가 아직 없어.','이 날짜의 예보가 아직 없습니다.')}<small>${brief.weatherUpdatedAt?`${stale?'지난 예보 · ':''}${esc(weatherTime(brief.weatherUpdatedAt))} 확인`:say('인터넷이 될 때 갱신해 줘.','인터넷이 연결되면 갱신할 수 있습니다.')}${brief.macauDay?' · 홍콩 예보 참고, 마카오 현지 날씨는 따로 확인':''}</small></span></div><div class="cash-brief"><strong>💵 ${cash.currency} ${cash.min}–${cash.max} 여유 현금</strong><details><summary>준비 금액 기준</summary><p>${esc(cash.note)}</p>${cash.cashStops.length?'<p>현금 메모 장소: '+esc(cash.cashStops.join(' · '))+'</p>':''}</details></div>${brief.outfits.length?'<div class="outfit-tips">'+brief.outfits.map(x=>`<div><strong>${esc(x.text)}</strong><small>${esc(x.reason)}</small></div>`).join('')+'</div>':''}<div class="pack-grid">${packHTML(brief.items.slice(0,6))}</div>${brief.items.length>6?`<details class="more-packing"><summary>준비물 ${brief.items.length-6}개 더 보기</summary><div class="pack-grid">${packHTML(brief.items.slice(6))}</div></details>`:''}${brief.tips.length?`<details class="shopping-brief"><summary>오늘 쇼핑 팁 ${brief.tips.length}개</summary>${brief.tips.map(t=>`<div><small>${esc(t.kind)}</small><h3>${esc(t.title)}</h3><p>${esc(t.text)}</p></div>`).join('')}</details>`:''}<p class="brief-source">날씨: <a href="https://www.hko.gov.hk/en/wxinfo/currwx/fnd.htm" target="_blank" rel="noopener noreferrer">홍콩 기상청 9일 예보</a> · 현금은 준비용 추정액 · 실제 할인·재고는 방문일 확인</p>`;
   $('#daily-brief').querySelectorAll('[data-pack]').forEach(input=>input.onchange=()=>{state.prefs.packed ||= {};state.prefs.packed[input.dataset.pack]=input.checked;persistPrefs();});
   $('#weather-refresh').onclick=()=>refreshWeather(true);
 }
 async function refreshWeather(manual=false){
-  if(!state.payload)return;if(!navigator.onLine){if(manual)notify('오프라인이야. 마지막으로 저장한 예보를 보여줄게.');renderBrief();return;}
+  if(!state.payload)return;if(!navigator.onLine){if(manual)notify(say('오프라인이야. 마지막으로 저장한 예보를 보여줄게.','오프라인 상태입니다. 마지막으로 저장한 예보를 보여 드립니다.'));renderBrief();return;}
   const button=$('#weather-refresh');if(button)button.disabled=true;
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
   try{
     const response=await fetch(WEATHER_URL,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'});if(!response.ok)throw new Error('weather');
-    const weather=normalizeForecast(await response.json());await dbPut('weather',weather);state.weather=weather;renderBrief();if(manual)notify('홍콩 기상청 예보를 새로 저장했어.');
-  }catch{if(manual)notify('예보를 갱신하지 못했어. 저장된 예보의 확인 날짜를 참고해 줘.');}
+    const weather=normalizeForecast(await response.json());if(!demoMode)await dbPut('weather',weather);state.weather=weather;renderBrief();if(manual)notify(say('홍콩 기상청 예보를 새로 저장했어.','홍콩 기상청 예보를 새로 불러왔습니다.'));
+  }catch{if(manual)notify(say('예보를 갱신하지 못했어. 저장된 예보의 확인 날짜를 참고해 줘.','예보를 갱신하지 못했습니다. 저장된 예보의 확인 날짜를 참고해 주세요.'));}
   finally{clearTimeout(timer);const b=$('#weather-refresh');if(b)b.disabled=false;}
 }
 function renderRoute(){
@@ -97,7 +101,7 @@ function renderRoute(){
     const budgets=p.stayParts||[];
     const card=`<article class="place-card ${isDone?'visited':''}" id="stop-${index}"><div class="place-time">${esc(pickDisplayTime(day,p,state.timing))}${state.timing?' · 계산상':''}</div><div class="place-top"><div><h3 class="place-title"><span class="sequence">${p.n}</span>${esc(p.label)}</h3><p class="place-area">${esc(p.area)}</p></div><button class="visit-button" data-visit="${index}" aria-label="${esc(p.label)} 방문 완료" aria-pressed="${isDone}">${isDone?'✓':'○'}</button></div><p class="place-action"><span class="action-emoji" aria-hidden="true">${emojis[p.activityIcon]||'📍'}</span><span>${esc(p.activity)}</span></p><div class="place-links">${externalLink(mapsSearch(p),'구글맵·사진')}<button class="pill-button" data-show-map="${index}">여행 지도에서 보기</button>${source?externalLink(source,'운영 안내'):''}</div>${p.stayMinutes?`<details class="stay-details"><summary>머무는 시간 예산 ${p.stayMinutes}분 · 내역</summary><div class="budget-parts">${budgets.map(([name,n])=>`<span>${esc(name)} ${n}분</span>`).join('')}</div></details>`:''}${state.timing&&p.timeWarning?`<p class="item-warning">${esc(p.timeWarning)}</p>`:''}</article>`;
     const m=p.travelAfter;
-    const fares=Array.isArray(m?.fareComparison)?`<details class="fare-comparison"><summary>💰 ${esc(m.fareLabel||'교통비 비교')}</summary><dl>${m.fareComparison.map(f=>`<div><dt>${esc(f.mode)}</dt><dd>${esc(f.price)}<small>${esc(f.basis||'')}</small></dd></div>`).join('')}</dl><p class="small-note">대중교통은 성인 1인·편도, 택시는 차량 1대 기준이야. 12/8 확인 요금이며 시간은 대기·도보를 포함한 계획용 여유야.</p></details>`:'';
+    const fares=Array.isArray(m?.fareComparison)?`<details class="fare-comparison"><summary>💰 ${esc(m.fareLabel||'교통비 비교')}</summary><dl>${m.fareComparison.map(f=>`<div><dt>${esc(f.mode)}</dt><dd>${esc(f.price)}<small>${esc(f.basis||'')}</small></dd></div>`).join('')}</dl><p class="small-note">${say('대중교통은 성인 1인·편도, 택시는 차량 1대 기준이야. 12/8 확인 요금이며 시간은 대기·도보를 포함한 계획용 여유야.','대중교통은 성인 1인·편도, 택시는 차량 1대 기준입니다. 예시로 정리한 요금이며, 시간은 대기·도보를 포함한 계획용 여유입니다.')}</p></details>`:'';
     const leg=m?`<div class="travel-leg"><div class="travel-heading"><span aria-hidden="true">${emojis[m.type]||'🚶'}</span><span>${esc(m.text)}</span></div><p class="travel-time">${m.distance?esc(m.distance)+' · ':''}${esc(m.time)}</p>${m.note?`<p class="travel-note">${esc(m.note)}</p>`:''}${fares}<div class="place-links">${externalLink(mapsDirections(m),'이 구간 길찾기')}${safeExternal(m.source)?externalLink(safeExternal(m.source),'노선·요금 확인'):''}</div></div>`:'';
     return card+leg;
   }).join('');
@@ -113,7 +117,7 @@ function renderSaved(){
 }
 function renderCandidates(){
   const trip=state.payload.data,proposals=Array.isArray(trip.scheduleProposals)?trip.scheduleProposals:[],options=Array.isArray(trip.options)?trip.options:[];
-  $('#proposal-list').innerHTML=proposals.length?proposals.map(p=>`<article class="candidate-card proposal-card"><span class="candidate-status pending">조정 제안 · 반영 전</span><h3>${esc(p.title)}</h3><p>${esc(p.reason)}</p><div class="proposal-route">${esc(p.plan)}</div><p class="small-note">${esc(p.condition)}</p></article>`).join(''):'<p class="small-note">아래 후보와 확인할 내용을 보고 날짜를 정해 줘.</p>';
+  $('#proposal-list').innerHTML=proposals.length?proposals.map(p=>`<article class="candidate-card proposal-card"><span class="candidate-status pending">조정 제안 · 반영 전</span><h3>${esc(p.title)}</h3><p>${esc(p.reason)}</p><div class="proposal-route">${esc(p.plan)}</div><p class="small-note">${esc(p.condition)}</p></article>`).join(''):'<p class="small-note">'+say('아래 후보와 확인할 내용을 보고 날짜를 정해 줘.','아래 저장한 장소와 확인할 내용을 볼 수 있습니다.')+'</p>';
   $('#plan-options').innerHTML=options.map(o=>`<details class="candidate-option"><summary>${esc(o.title)}</summary><p>${esc(o.text)}</p>${safeExternal(o.source)?externalLink(safeExternal(o.source),'안내 출처'):''}</details>`).join('');
   $('#candidate-search').value=state.candidateSearch;renderCandidateList();
 }
@@ -192,5 +196,20 @@ $('#candidate-filters').querySelectorAll('[data-candidate-filter]').forEach(b=>b
 $('#day-notes').oninput=event=>{state.prefs.notes[state.day]=event.target.value;clearTimeout(notesTimer);$('#save-state').textContent='저장 중';notesTimer=setTimeout(()=>persistPrefs(),350);};
 window.addEventListener('online',updateNetwork);window.addEventListener('offline',updateNetwork);window.addEventListener('pagehide',()=>{clearTimeout(notesTimer);if(state.payload)persistPrefs();});
 new ResizeObserver(queueDraw).observe($('#trip-map'));
-async function boot(){try{database=await dbOpen();const [payload,prefs,weather]=await Promise.all([dbGet('trip'),dbGet('prefs'),dbGet('weather')]);state.weather=weather||null;if(payload){state.payload=validateTrip(payload);state.prefs=sanitizeDeviceState(payload.data,prefs);state.day=initialDay(state.payload.data,state.prefs.selectedDay);}showShell();checkOffline();if(state.payload&&(!weather||Date.now()-new Date(weather.fetchedAt).getTime()>3*3600000))refreshWeather();}catch{showShell();$('#import-welcome').disabled=true;notify('이 브라우저에서 기기 저장을 열지 못했어. Safari의 일반 탭에서 다시 열어 줘.');}}
+const demoStaticCopy=[['#saved-pane > p.small-note','예시 화면에서는 방문 표시와 메모가 저장되지 않습니다.'],['.map-caption','북쪽 ↑ · 점선은 방문 순서입니다. 실제 교통 노선 모양과는 다릅니다.'],['.candidate-intro','날짜를 정하지 못한 곳도 여기에 함께 두었습니다. 조정 제안은 선택하기 전까지 기존 동선에 반영하지 않습니다.']];
+function applyDemoCopy(){for(const [selector,text] of demoStaticCopy){const element=document.querySelector(selector);if(element)element.textContent=text;}}
+function renderDemoSettings(){
+  const body=document.querySelector('#settings-dialog .settings-body');if(!body)return;
+  body.innerHTML='<div class="setting-item"><h3>오프라인 준비</h3><p id="offline-description">앱 파일을 저장하면 인터넷 없이도 예시 일정을 열 수 있습니다.</p><button id="offline-button" class="primary-button">오프라인 준비</button><p class="small-note">예시 일정은 화면에서만 쓰이고 기기에 저장되지 않습니다.</p></div><div class="setting-item"><h3>실제 앱에서는</h3><p>직접 만든 일정 JSON 파일 하나를 불러오면 일정·동선·시간 예산이 기기에 저장되고, 방문 표시와 메모를 남길 수 있습니다.</p><a class="primary-button" href="./">앱 첫 화면으로</a></div>';
+  $('#offline-button').onclick=prepareOffline;
+}
+async function startDemo(){
+  const response=await fetch('./demo-trip.json',{cache:'no-cache'});if(!response.ok)throw new Error('demo');
+  const payload=validateTrip(await response.json());
+  state.payload=payload;state.prefs={selectedDay:null,visited:{},notes:{},packed:{}};state.day=initialDay(payload.data,null);state.point=0;state.pane='route';
+  document.body.classList.add('demo-mode');applyDemoCopy();showShell();renderDemoSettings();updateNetwork();checkOffline();
+}
+async function boot(){
+  if(demoMode){$('#demo-banner').hidden=false;$('#welcome').hidden=true;try{await startDemo();}catch{$('#welcome').hidden=false;const note=document.createElement('p');note.className='demo-banner';note.innerHTML='예시 일정을 불러오지 못했습니다. <a href="./">앱 첫 화면으로</a>';$('#import-welcome').before(note);}return;}
+  try{database=await dbOpen();const [payload,prefs,weather]=await Promise.all([dbGet('trip'),dbGet('prefs'),dbGet('weather')]);state.weather=weather||null;if(payload){state.payload=validateTrip(payload);state.prefs=sanitizeDeviceState(payload.data,prefs);state.day=initialDay(state.payload.data,state.prefs.selectedDay);}showShell();checkOffline();if(state.payload&&(!weather||Date.now()-new Date(weather.fetchedAt).getTime()>3*3600000))refreshWeather();}catch{showShell();$('#import-welcome').disabled=true;notify('이 브라우저에서 기기 저장을 열지 못했어. Safari의 일반 탭에서 다시 열어 줘.');}}
 boot();
