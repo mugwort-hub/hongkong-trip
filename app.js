@@ -13,7 +13,7 @@ function dbOpen(){return new Promise((resolve,reject)=>{const request=indexedDB.
 function dbGet(key){return new Promise((resolve,reject)=>{const tx=database.transaction('state','readonly'),request=tx.objectStore('state').get(key);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
 function dbPut(key,value){return new Promise((resolve,reject)=>{const tx=database.transaction('state','readwrite');tx.objectStore('state').put(value,key);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}
 function persistPrefs(){
-  if(demoMode){$('#save-state').textContent='데모 · 저장 안 함';return Promise.resolve();}
+  if(demoMode){$('#save-state').textContent='예시 화면 · 저장 안 함';return Promise.resolve();}
   const snapshot=structuredClone(state.prefs);$('#save-state').textContent='저장 중';
   metaWrites=metaWrites.catch(()=>{}).then(()=>dbPut('prefs',snapshot)).then(()=>{$('#save-state').textContent='이 기기에 저장됨';}).catch(()=>{$('#save-state').textContent='저장 확인 필요';notify('기기 저장 공간을 확인해 줘. 일정 파일은 따로 보관해 줘.');});
   return metaWrites;
@@ -53,7 +53,7 @@ function showShell(){
   if(!state.payload)return;
   $('#trip-title').textContent=state.payload.title||'내 여행';const days=state.payload.data.days;
   $('#trip-dates').textContent=`${days[0].date.split(' ')[0]} — ${days.at(-1).date.split(' ')[0]} · ${days.length} DAYS`;
-  $('#save-state').textContent=say('이 기기에 저장됨','예시 화면');renderDates();renderDay();
+  $('#save-state').textContent=say('이 기기에 저장됨','예시 화면 · 저장 안 함');renderDates();renderDay();
 }
 function renderDates(){
   $('#date-nav').innerHTML=state.payload.data.days.map(d=>`<button class="date-button" data-day="${esc(d.id)}" aria-label="${esc(d.date)}" aria-pressed="${d.id===state.day}"><span>12월</span><strong>${esc(d.id)}</strong><span>${esc(d.date.split(' ').at(-1))}</span></button>`).join('');
