@@ -1,8 +1,8 @@
-import {validateTrip, escapeHTML as esc, mapsSearch, mapsDirections, safeExternal, pointKey, initialDay, pickDisplayTime, sanitizeDeviceState} from './model.js';
+import {validateTrip, escapeHTML as esc, mapsSearch, mapsDirections, safeExternal, pointKey, initialDay, pickDisplayTime, sanitizeDeviceState, candidatePlaces} from './model.js';
 import {WEATHER_URL,normalizeForecast,makeDailyBrief} from './brief.js';
 
 const $ = selector => document.querySelector(selector);
-const state = {payload:null,day:null,pane:'route',point:0,scope:'whole',timing:false,weather:null,prefs:{selectedDay:null,visited:{},notes:{},packed:{}}};
+const state = {payload:null,day:null,pane:'route',point:0,scope:'whole',timing:false,weather:null,candidateFilter:'all',candidateSearch:'',prefs:{selectedDay:null,visited:{},notes:{},packed:{}}};
 const emojis = {'plane':'✈️','bus':'🚌','tram':'🚋','train':'🚇','train-front':'🚇','car':'🚕','walk':'🚶','ship':'⛴️','camera':'📷','utensils':'🍜','coffee':'☕','shopping-bag':'🛍️','ice-cream-bowl':'🍨','cookie':'🥭','bed-double':'🛏️','trees':'🌿','church':'⛪','book-open':'📚','graduation-cap':'🎟️','wine':'🍸'};
 let database, toastTimer, notesTimer, metaWrites=Promise.resolve(), drawPending=false, offlineReady=false;
 function notify(message) { clearTimeout(toastTimer); $('#toast').textContent=message; $('#toast').hidden=false; toastTimer=setTimeout(()=>$('#toast').hidden=true,4500); }
@@ -66,7 +66,7 @@ function renderDay(){
   $('#timing-toggle').setAttribute('aria-pressed',String(state.timing));$('#timing-toggle').textContent=state.timing?'기존 목표 시간 보기':'시간 점검 보기';
   $('#time-review').hidden=!state.timing;
   $('#time-review').innerHTML=state.timing?`<p><strong>전부 유지하면 어떻게 되는지 계산한 검토본이야.</strong></p><p>${esc(day.timeAudit?.summary||'체류 시간 확인 중')}</p>${warns.length?'<ul>'+warns.map(w=>`<li>${esc(w)}</li>`).join('')+'</ul>':''}<p>줄·음식 대기 시간은 계획용 가정이야. 확정 시간표로 쓰지 말고, 과밀한 곳을 조정할 때 참고해 줘.</p>`:'';
-  renderBrief();renderRoute();renderSaved();setPane(state.pane,false);updateNetwork();
+  renderBrief();renderRoute();renderSaved();renderCandidates();setPane(state.pane,false);updateNetwork();
 }
 function weatherTime(iso){try{return new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Hong_Kong',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(iso));}catch{return '확인 시각 없음';}}
 function renderBrief(){
@@ -89,6 +89,9 @@ async function refreshWeather(manual=false){
 }
 function renderRoute(){
   const day=currentDay();
+  const notes=Array.isArray(day.notes)?day.notes.filter(n=>typeof n==='string'):[];
+  $('#day-notes-guide').hidden=!notes.length;
+  $('#day-notes-guide').innerHTML=notes.length?`<summary>이날 일정 메모 ${notes.length}개</summary><ul>${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:'';
   $('#route-list').innerHTML=day.mapPoints.map((p,index)=>{
     const isDone=completed(index,p),s=day.stops[p.stop],source=safeExternal(s.source);
     const budgets=p.stayParts||[];
@@ -108,8 +111,24 @@ function renderSaved(){
   $('#saved-list').querySelectorAll('[data-saved-visit]').forEach(b=>b.addEventListener('click',()=>toggleVisited(Number(b.dataset.savedVisit))));
   $('#day-notes').value=state.prefs.notes[state.day]||'';
 }
+function renderCandidates(){
+  const trip=state.payload.data,proposals=Array.isArray(trip.scheduleProposals)?trip.scheduleProposals:[],options=Array.isArray(trip.options)?trip.options:[];
+  $('#proposal-list').innerHTML=proposals.length?proposals.map(p=>`<article class="candidate-card proposal-card"><span class="candidate-status pending">조정 제안 · 반영 전</span><h3>${esc(p.title)}</h3><p>${esc(p.reason)}</p><div class="proposal-route">${esc(p.plan)}</div><p class="small-note">${esc(p.condition)}</p></article>`).join(''):'<p class="small-note">아래 후보와 확인할 내용을 보고 날짜를 정해 줘.</p>';
+  $('#plan-options').innerHTML=options.map(o=>`<details class="candidate-option"><summary>${esc(o.title)}</summary><p>${esc(o.text)}</p>${safeExternal(o.source)?externalLink(safeExternal(o.source),'안내 출처'):''}</details>`).join('');
+  $('#candidate-search').value=state.candidateSearch;renderCandidateList();
+}
+function renderCandidateList(){
+  const trip=state.payload.data,all=candidatePlaces(trip),places=candidatePlaces(trip,state.candidateFilter,state.candidateSearch),labels={scheduled:'일정에 반영',pending:'날짜 미정',branch:'지점 확인 필요'};
+  $('#candidate-count').textContent=`${places.length} / ${all.length}곳`;
+  $('#candidate-filters').querySelectorAll('[data-candidate-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.candidateFilter===state.candidateFilter)));
+  $('#candidate-list').innerHTML=places.length?places.map(p=>`<article class="candidate-card"><div class="candidate-card-top"><span class="candidate-status ${['scheduled','pending','branch'].includes(p.status)?p.status:'pending'}">${esc(labels[p.status]||'날짜 미정')}</span><small>${esc(p.category||'저장한 장소')}</small></div><h3>${esc(p.name)}</h3>${p.note?`<p>${esc(p.note)}</p>`:''}<div class="place-links">${p.days.map(id=>`<button class="pill-button" data-candidate-day="${esc(id)}">${esc(trip.days.find(d=>d.id===id).date)} 일정 보기</button>`).join('')}${externalLink(mapsSearch(p),'지도·사진 찾기')}</div></article>`).join(''):`<p class="empty-candidates">${all.length?'조건에 맞는 장소가 없어. 검색어나 분류를 바꿔 줘.':'이 일정 파일에는 개별 저장 목록이 없어. 아래 확인할 내용은 그대로 볼 수 있어. 최신 개인 일정 파일을 불러오면 전체 목록이 나타나.'}</p>`;
+  $('#candidate-list').querySelectorAll('[data-candidate-day]').forEach(b=>b.onclick=()=>{$('#date-nav').querySelector(`[data-day="${b.dataset.candidateDay}"]`)?.click();setPane('route');});
+}
 function setPane(pane,scroll=true){
-  state.pane=pane;for(const name of ['route','map','saved'])$(`#${name}-pane`).hidden=name!==pane;
+  state.pane=pane;for(const name of ['route','map','saved','candidates'])$(`#${name}-pane`).hidden=name!==pane;
+  $('#daily-brief').hidden=pane!=='route';
+  $('#day-cautions').hidden=pane!=='route'||!currentDay()?.timeAudit?.warnings?.length;
+  $('.day-heading').hidden=pane==='candidates';
   $('#bottom-nav').querySelectorAll('[data-pane]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pane===pane)));
   if(pane==='map'){renderScopes();queueDraw();renderMapSelection();}
   if(scroll)window.scrollTo({top:0,behavior:'instant'});
@@ -168,6 +187,8 @@ $('#settings-button').onclick=()=>$('#settings-dialog').showModal();$('#close-se
 for(const id of ['import-welcome','import-settings'])$('#'+id).onclick=()=>$('#trip-file').click();
 $('#trip-file').onchange=event=>importFile(event.target.files[0]);$('#offline-button').onclick=prepareOffline;$('#export-button').onclick=exportBackup;$('#clear-button').onclick=()=>clearTrip().catch(()=>notify('일정을 지우지 못했어. 다시 시도해 줘.'));
 $('#bottom-nav').querySelectorAll('[data-pane]').forEach(b=>b.onclick=()=>setPane(b.dataset.pane));$('#timing-toggle').onclick=()=>{state.timing=!state.timing;renderDay();};
+$('#candidate-search').oninput=event=>{state.candidateSearch=event.target.value;renderCandidateList();};
+$('#candidate-filters').querySelectorAll('[data-candidate-filter]').forEach(b=>b.onclick=()=>{state.candidateFilter=b.dataset.candidateFilter;renderCandidateList();});
 $('#day-notes').oninput=event=>{state.prefs.notes[state.day]=event.target.value;clearTimeout(notesTimer);$('#save-state').textContent='저장 중';notesTimer=setTimeout(()=>persistPrefs(),350);};
 window.addEventListener('online',updateNetwork);window.addEventListener('offline',updateNetwork);window.addEventListener('pagehide',()=>{clearTimeout(notesTimer);if(state.payload)persistPrefs();});
 new ResizeObserver(queueDraw).observe($('#trip-map'));

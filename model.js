@@ -17,6 +17,11 @@ export function validateTrip(payload) {
   return payload;
 }
 export function mapsSearch(point) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(point.query || point.name || point.label); }
+export function candidatePlaces(trip,filter='all',search='') {
+  const allowed=new Set(['all','scheduled','pending','branch']);
+  const mode=allowed.has(filter)?filter:'all',query=String(search).trim().toLocaleLowerCase();
+  return (Array.isArray(trip.savedPlaces)?trip.savedPlaces:[]).filter(p=>p&&typeof p.name==='string').filter(p=>(mode==='all'||p.status===mode)&&(!query||(p.name+' '+(p.note||'')+' '+(p.category||'')).toLocaleLowerCase().includes(query))).map(p=>({...p,days:(Array.isArray(p.days)?p.days:[]).filter(id=>trip.days.some(d=>d.id===id))}));
+}
 export function mapsDirections(move) { return 'https://www.google.com/maps/dir/?api=1&origin=' + encodeURIComponent(move.from || '') + '&destination=' + encodeURIComponent(move.to || '') + '&travelmode=' + (['walking','transit','driving'].includes(move.mode) ? move.mode : 'walking') + (move.via ? '&waypoints=' + encodeURIComponent(move.via) : ''); }
 export function safeExternal(value) { try { const u = new URL(value); return ['https:','http:'].includes(u.protocol) ? u.href : null; } catch { return null; } }
 export function pointKey(dayId, index, point) { return `${dayId}:${index}:${point.id}`; }
