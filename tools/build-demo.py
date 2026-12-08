@@ -107,7 +107,7 @@ d1_points = [
                       'Avenue of Stars Tsim Sha Tsui', 'transit',
                       note='공항 버스 터미널에서 승차합니다. 성인 1인 HK$34.6 기준입니다.',
                       fare=[{'mode': 'A21 버스', 'price': 'HK$34.6', 'basis': '성인 1인·편도'},
-                            {'mode': '공항철도 + MTR', 'price': 'HK$115 + HK$12', 'basis': '홍콩역 환승 기준'},
+                            {'mode': '공항철도(구룡) + 택시', 'price': 'HK$105 + 약 HK$30', 'basis': '옥토퍼스 기준 + 구룡역에서 침사추이'},
                             {'mode': '택시', 'price': 'HK$300 내외', 'basis': '차량 1대·짐 2개 기준'}],
                       fare_label='공항에서 침사추이까지 교통비 비교',
                       fare_source='https://mobile.citybus.com.hk/nwp3/?ds=A21--Hung_Hom_Station&f=1&l=0')),

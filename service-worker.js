@@ -1,4 +1,4 @@
-const VERSION = 'hk-pocket-v1.2.2';
+const VERSION = 'hk-pocket-v1.2.3';
 const ASSETS = ['.','index.html','styles.css','app.js','model.js','brief.js','d3.min.js','demo-trip.json','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','apple-touch-icon.png'];
 const absolute = name => new URL(name, self.registration.scope).href;
 self.addEventListener('install', event => { event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(ASSETS.map(name=>new Request(absolute(name),{cache:'reload'})))).then(() => self.skipWaiting())); });
