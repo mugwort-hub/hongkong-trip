@@ -1,0 +1,1 @@
+{"name":"hongkong-trip-pocket","version":"1.0.0","private":true,"type":"module","scripts":{"test":"node --test model.test.js","check":"node --check app.js && node --check service-worker.js"}}

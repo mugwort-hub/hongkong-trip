@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#123f45">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="내 아이폰에 일정을 보관하는 오프라인 여행 수첩">
+  <meta name="referrer" content="no-referrer">
+  <title>홍콩 주머니</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./d3.min.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="app-header"><a class="brand" href="./" aria-label="홍콩 주머니 첫 화면"><span class="brand-mark">港</span><span>홍콩 주머니<small>MY LITTLE TRIP</small></span></a><button id="settings-button" class="icon-button" aria-label="앱 설정">설정</button></header>
+  <main id="app">
+    <section id="welcome" class="welcome">
+      <span class="eyebrow">YOUR TRIP, IN YOUR POCKET</span>
+      <h1>낯선 거리에서도<br>내 여행은 손안에.</h1>
+      <p class="welcome-copy">오늘 갈 곳, 먹을 것, 다음 이동편까지.<br>네 일정 파일을 한 번 불러오면 준비 끝.</p>
+      <div class="welcome-map" aria-hidden="true"><span class="map-line line-a"></span><span class="map-line line-b"></span><span class="map-line line-c"></span><span class="welcome-pin pin-a">숙소</span><span class="welcome-pin pin-b">밀크티</span><span class="welcome-pin pin-c">다음 산책</span><span class="map-sea">VICTORIA HARBOUR</span></div>
+      <button id="import-welcome" class="primary-button wide">내 일정 불러오기</button>
+      <p class="privacy-line">일정은 이 기기에 저장돼. 로그인은 필요 없어.</p>
+      <details class="welcome-help"><summary>아이폰에서 처음 쓰는 방법</summary><ol><li>받은 일정 파일을 ‘파일’ 앱에 저장해.</li><li>Safari 공유 메뉴에서 ‘홈 화면에 추가’를 눌러.</li><li>홈 화면의 앱 아이콘을 열고 ‘내 일정 불러오기’로 파일을 선택해.</li><li>앱 설정의 ‘오프라인 준비’를 눌러 저장 완료를 확인해.</li></ol><p>Safari 데이터를 지우면 일정을 다시 불러와야 해. 원본 파일은 보관해 줘.</p></details>
+    </section>
+    <section id="trip-shell" hidden>
+      <div class="trip-top"><div><span class="eyebrow" id="trip-dates"></span><h1 id="trip-title"></h1></div><span id="save-state" class="quiet-status" role="status"></span></div>
+      <nav id="date-nav" class="date-nav" aria-label="여행 날짜"></nav>
+      <section class="day-heading"><div class="day-kicker" id="day-kicker"></div><h2 id="day-title"></h2><p id="departure"></p><div class="day-status"><span id="review-badge" class="badge"></span><span id="network-state" class="network-state"></span></div></section>
+      <details id="day-cautions" class="day-cautions" hidden></details>
+      <section id="daily-brief" class="daily-brief" aria-label="오늘의 준비물과 옷차림"></section>
+      <section id="route-pane" class="pane" aria-label="하루 일정"><div class="section-title"><h2>오늘은 이렇게</h2><button id="timing-toggle" class="text-button" aria-pressed="false">시간 점검 보기</button></div><div id="time-review" class="notice" hidden></div><div id="route-list" class="route-list"></div></section>
+      <section id="map-pane" class="pane" aria-label="날짜별 장소 지도" hidden><div class="section-title"><h2>어디로 가는지</h2><span class="small-note">이름을 누르면 자세히</span></div><div id="map-scopes" class="scope-nav" aria-label="지도 확대 범위"></div><div id="trip-map" class="trip-map"><svg role="img" aria-label="방문 장소의 실제 위치 지도"></svg><div id="map-labels"></div></div><p class="map-caption">북쪽 ↑ · 점선은 방문 순서야. 실제 교통 노선 모양은 달라.</p><div id="map-selected" class="selected-place" aria-live="polite"></div><p class="attribution">지도 © OpenStreetMap contributors · Geofabrik · Natural Earth</p></section>
+      <section id="saved-pane" class="pane" aria-label="방문 표시와 여행 메모" hidden><div class="section-title"><h2>내 여행 기록</h2><span id="done-count" class="small-note"></span></div><div id="saved-list"></div><label class="notes-label" for="day-notes">이날 기억하고 싶은 것</label><textarea id="day-notes" rows="6" maxlength="6000" placeholder="맛있었던 메뉴, 다시 가고 싶은 곳…"></textarea><p class="small-note">방문 표시와 메모도 이 기기에 저장돼.</p></section>
+      <nav id="bottom-nav" class="bottom-nav" aria-label="앱 메뉴"><button data-pane="route" aria-pressed="true"><span aria-hidden="true">☷</span>일정</button><button data-pane="map" aria-pressed="false"><span aria-hidden="true">⌖</span>지도</button><button data-pane="saved" aria-pressed="false"><span aria-hidden="true">✓</span>내 기록</button></nav>
+    </section>
+  </main>
+  <input id="trip-file" type="file" accept="application/json,.json" hidden>
+  <dialog id="settings-dialog"><div class="dialog-heading"><h2>여행 준비</h2><button id="close-settings" class="icon-button" aria-label="설정 닫기">닫기</button></div><div class="settings-body"><div class="setting-item"><h3>오프라인 준비</h3><p id="offline-description">인터넷이 될 때 앱 파일을 저장해 줘.</p><button id="offline-button" class="primary-button">오프라인 준비</button><p class="small-note">저장된 지도·일정은 오프라인으로 볼 수 있어. 구글맵 길찾기는 인터넷이 필요해.</p></div><div class="setting-item"><h3>내 일정</h3><button id="import-settings" class="secondary-button">일정 파일 불러오기</button><button id="export-button" class="secondary-button">일정·메모 백업하기</button><p class="small-note">아이폰을 바꾸거나 Safari 데이터를 지우기 전에 백업해 줘.</p></div><div class="setting-item"><h3>홈 화면에 추가</h3><p>Safari의 공유 버튼 → ‘홈 화면에 추가’. iOS에 ‘웹 앱으로 열기’가 보이면 켜 줘.</p></div><div class="setting-item"><h3>개인 일정은 이 기기에</h3><p>이 앱은 일정이나 메모를 서버로 보내지 않아. GitHub에는 앱 프로그램만 있어.</p><button id="clear-button" class="danger-button">이 기기의 일정 지우기</button></div></div></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <noscript>이 여행 앱을 사용하려면 Safari에서 JavaScript를 허용해 주세요.</noscript>
+</body>
+</html>
