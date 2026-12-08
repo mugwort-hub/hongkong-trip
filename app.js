@@ -139,9 +139,9 @@ function setPane(pane,scroll=true){
 }
 const areas={mk:{label:'몽콕·조던',bounds:[[114.162,22.299],[114.179,22.330]]},cwb:{label:'코즈웨이베이',bounds:[[114.177,22.273],[114.198,22.293]]},island:{label:'홍콩섬',bounds:[[114.120,22.269],[114.220,22.298]]},city:{label:'시내',bounds:[[114.140,22.273],[114.183,22.314]]},macau:{label:'마카오',bounds:[[113.530,22.142],[113.600,22.220]]},hk:{label:'홍콩 쪽',bounds:[[113.87,22.268],[114.190,22.390]]}};
 const dayScopes={'9':['mk','cwb','city'],'10':['island','cwb'],'11':['mk','city'],'12':['island','cwb'],'13':['macau','city'],'14':['macau','hk'],'15':['city'],'16':[]};
-function scopeForPoint(p){return (dayScopes[state.day]||[]).find(k=>{const [a,b]=areas[k].bounds;return p.coords[0]>=a[0]&&p.coords[0]<=b[0]&&p.coords[1]>=a[1]&&p.coords[1]<=b[1];})||'whole';}
+function scopeForPoint(p){if(demoMode)return 'whole';return (dayScopes[state.day]||[]).find(k=>{const [a,b]=areas[k].bounds;return p.coords[0]>=a[0]&&p.coords[0]<=b[0]&&p.coords[1]>=a[1]&&p.coords[1]<=b[1];})||'whole';}
 function renderScopes(){
-  const scopes=['whole',...(dayScopes[state.day]||[])];if(!scopes.includes(state.scope))state.scope='whole';
+  const scopes=['whole',...(demoMode?[]:(dayScopes[state.day]||[]))];if(!scopes.includes(state.scope))state.scope='whole';
   $('#map-scopes').innerHTML=scopes.map(k=>`<button data-scope="${k}" aria-pressed="${state.scope===k}">${k==='whole'?'전체 이동':areas[k].label}</button>`).join('');
   $('#map-scopes').querySelectorAll('[data-scope]').forEach(b=>b.addEventListener('click',()=>{state.scope=b.dataset.scope;renderScopes();queueDraw();}));
 }
@@ -207,7 +207,7 @@ async function startDemo(){
   const response=await fetch('./demo-trip.json',{cache:'no-cache'});if(!response.ok)throw new Error('demo');
   const payload=validateTrip(await response.json());
   state.payload=payload;state.prefs={selectedDay:null,visited:{},notes:{},packed:{}};state.day=initialDay(payload.data,null);state.point=0;state.pane='route';
-  document.body.classList.add('demo-mode');applyDemoCopy();showShell();renderDemoSettings();updateNetwork();checkOffline();
+  document.body.classList.add('demo-mode');applyDemoCopy();showShell();renderDemoSettings();updateNetwork();checkOffline();refreshWeather();
 }
 async function boot(){
   if(demoMode){$('#demo-banner').hidden=false;$('#welcome').hidden=true;try{await startDemo();}catch{$('#welcome').hidden=false;const note=document.createElement('p');note.className='demo-banner';note.innerHTML='예시 일정을 불러오지 못했습니다. <a href="./">앱 첫 화면으로</a>';$('#import-welcome').before(note);}return;}
